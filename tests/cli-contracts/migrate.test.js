@@ -206,6 +206,32 @@ export const test = runTestFile({
       ]), 'MkDocs nav: plugins and extensions are not nav items, index.md maps to its folder, quotes are dropped');
     }
 
+    // MkDocs nav: an external link stays external and a page listed
+    // without a title is still a link.
+    {
+      const dir = setup('migrate-mkdocs-nav-external');
+      writeFile(dir, 'mkdocs.yml', [
+        'site_name: Nav',
+        'nav:',
+        '  - Home: index.md',
+        '  - guide/config.md',
+        '  - GitHub: https://github.com/example/project',
+        '  - Unsafe: javascript:alert(1)',
+      ].join('\n'));
+      writeFile(dir, 'docs/index.md', '# Home\n');
+      writeFile(dir, 'docs/guide/config.md', '# Config\n');
+
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--mkdocs'], { cwd: dir, stdio: 'pipe' });
+      const written = fs.readFileSync(path.join(dir, 'docmd.config.js'), 'utf8');
+      const navigation = JSON.parse(written.match(/navigation: (\[[\s\S]*?\n {2}\])/)[1].replace(/(\w+):(?!\/\/)/g, '"$1":'));
+      assert(JSON.stringify(navigation) === JSON.stringify([
+        { title: 'Home', path: '/' },
+        { title: 'config', path: '/guide/config/' },
+        { title: 'GitHub', path: 'https://github.com/example/project', external: true },
+        { title: 'Unsafe' },
+      ]), 'MkDocs nav: safe external links keep their URL, bare pages become links, and unsafe URI schemes are dropped');
+    }
+
     // N-22 (Docusaurus) — preserve original staticDir.
     {
       const dir = setup('migrate-fix-n22-docusaurus');
@@ -221,6 +247,18 @@ export const test = runTestFile({
       execFileSync(process.execPath, [DOCMD, 'migrate', '--docusaurus'], { cwd: dir, stdio: 'pipe' });
       const written = fs.readFileSync(path.join(dir, 'docmd.config.js'), 'utf8');
       assert(/out:\s*'my-static'/.test(written) || /out:\s*"my-static"/.test(written) || /out: 'my-static'/.test(written), 'N-22: Docusaurus staticDir "my-static" is preserved in the generated config');
+    }
+
+    // Docusaurus keeps images and downloads in static/; they must survive
+    // the migration (docmd serves static/ at the site root too).
+    {
+      const dir = setup('migrate-docusaurus-static');
+      writeFile(dir, 'docusaurus.config.js', "module.exports = { title: 'Static' };\n");
+      writeFile(dir, 'docs/intro.md', '# Intro\n\n![Logo](/img/logo.png)\n');
+      writeFile(dir, 'static/img/logo.png', 'png');
+
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--docusaurus'], { cwd: dir, stdio: 'pipe' });
+      assert(fs.existsSync(path.join(dir, 'static/img/logo.png')), 'Docusaurus: static/ is kept at the project root after migrate');
     }
 
     // N-22 (MkDocs) — preserve original site_dir.

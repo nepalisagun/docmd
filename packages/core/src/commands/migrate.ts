@@ -96,9 +96,11 @@ export async function migrateProject(options: { docusaurus?: boolean; mkdocs?: b
    *       - Reference: ref.md
    *
    * Sections without an explicit file (`- Guide:` with no value) are
-   * kept as parents; their children are nested under `children`.
-   * Anything fancier (external links, multi-line strings, anchors)
-   * is left to the runtime auto-router.
+   * kept as parents; their children are nested under `children`. A bare
+   * page (`- guide/config.md`) is a link titled from its file name, and
+   * an external link (`- GitHub: https://...`) stays external.
+   * Anything fancier (multi-line strings, anchors) is left to the
+   * runtime auto-router.
    */
   const parseMkDocsNav = (rawYaml: string): any[] | null => {
     const lines = rawYaml.split('\n');
@@ -123,13 +125,21 @@ export async function migrateProject(options: { docusaurus?: boolean; mkdocs?: b
       // Strip a trailing `:` from the title (which happens when the
       // line is `- Title:` with no file value, the section-header
       // shape in MkDocs).
-      const title = unquote(m[2].trim().replace(/:\s*$/, ''));
-      const file = unquote((m[3] || '').trim());
+      let title = unquote(m[2].trim().replace(/:\s*$/, ''));
+      let file = unquote((m[3] || '').trim());
+      // `- guide/config.md` has no title (MkDocs takes the page heading): use the file name
+      if (!file && !m[2].trim().endsWith(':') && /\.(md|markdown)$/i.test(title)) {
+        file = title;
+        title = path.basename(title).replace(/\.(md|markdown)$/i, '');
+      }
       // index.md is served at its folder: 'guide/index.md' -> '/guide/', 'index.md' -> '/'.
       // Paths are site-absolute; a relative one breaks on every nested page.
-      const item: any = file
-        ? { title, path: '/' + file.replace(/(^|\/)index\.(md|markdown)$/i, '$1').replace(/\.(md|markdown)$/i, '/') }
-        : { title };
+      let item: any = { title };
+      if (/^(?:https?:|mailto:|tel:)/i.test(file)) {
+        item = { title, path: file, external: true };
+      } else if (file && !/^[a-z][a-z0-9+.-]*:/i.test(file)) {
+        item = { title, path: '/' + file.replace(/(^|\/)index\.(md|markdown)$/i, '$1').replace(/\.(md|markdown)$/i, '/') };
+      }
       while (stack.length > 1 && stack[stack.length - 1].indent >= indent) stack.pop();
       const top = stack[stack.length - 1];
       top.items.push(item);
@@ -258,6 +268,14 @@ export async function migrateProject(options: { docusaurus?: boolean; mkdocs?: b
     } else {
       await fs.ensureDir(newDocsDir);
       TUI.step('Created new docs directory', 'DONE');
+    }
+
+    // Docusaurus serves static/ at the site root (img/, files/) and so does
+    // docmd: bring it back so images and downloads keep working
+    const backupStaticDir = path.resolve(backupDir, 'static');
+    if (nativeFs.existsSync(backupStaticDir) && out !== 'static') {
+      await fs.copy(backupStaticDir, path.resolve(CWD, 'static'));
+      TUI.step('Migrated static files', 'DONE');
     }
 
     // T-Z14 / T-Z17: translate Docusaurus-specific frontmatter keys.

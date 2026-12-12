@@ -21,7 +21,7 @@ import { createActionHost, type ActionHost } from '../server/action-host.js';
 import { TUI } from '@docmd/api';
 import { buildSite } from './build.js';
 import { createQuietWindow } from './dev-quiet-window.js';
-import { loadConfig } from '../utils/config-loader.js';
+import { loadConfig, serializeConfigForWorker } from '../utils/config-loader.js';
 import { createRequire } from 'module';
 import { wasWrittenByRpc } from '@docmd/api';
 import {
@@ -102,8 +102,7 @@ export async function startDevServer(configPathOption: string, opts: any = {}) {
 
   try {
     const workerScript = path.resolve(__dirname, '../engine/worker-parser.js');
-    const workerConfig = { ...config };
-    delete workerConfig._workerPool;
+    const workerConfig = serializeConfigForWorker(config);
     workerPool = new WorkerPool(workerScript, { config: workerConfig, cwd: CWD });
     // Clean output dir before initial build to remove stale files from previous builds.
     // Without this, files generated under old URL structures (e.g. from a different
@@ -167,7 +166,7 @@ export async function startDevServer(configPathOption: string, opts: any = {}) {
   //   - 1000ms after a content (markdown / asset) rebuild — quick to recover
   //   - 2500ms after a full config rebuild — longer because the build
   //     cascades through every project file
-  const CONTENT_QUIET_MS = 1000;
+  const CONTENT_QUIET_MS = 250;
   // A save inside the window is deferred to its end, not dropped.
   const contentQuietWindow = createQuietWindow({
     quietMs: CONTENT_QUIET_MS,
@@ -208,8 +207,7 @@ export async function startDevServer(configPathOption: string, opts: any = {}) {
 
         if (workerPool) await workerPool.terminateAll();
         const workerScript = path.resolve(__dirname, '../engine/worker-parser.js');
-        const workerConfig = { ...config };
-        delete workerConfig._workerPool;
+        const workerConfig = serializeConfigForWorker(config);
         workerPool = new WorkerPool(workerScript, { config: workerConfig, cwd: CWD });
       });
       buildChain = swap.catch(() => {});
@@ -329,7 +327,7 @@ export async function startDevServer(configPathOption: string, opts: any = {}) {
         ) return;
 
         const isAsset = filePath.startsWith(path.resolve(paths.userAssetsDir));
-        const isDocmdMarkdown = filePath.endsWith('.md') || filePath.endsWith('.markdown') || filePath.endsWith('.ejs');
+        const isDocmdMarkdown = filePath.endsWith('.md') || filePath.endsWith('.markdown') || filePath.endsWith('.mdx') || filePath.endsWith('.ejs');
         const isStaticOrAsset = isAsset || !isDocmdMarkdown;
         const isConfigOrNav =
           filename.includes('navigation.json') ||
@@ -351,8 +349,9 @@ export async function startDevServer(configPathOption: string, opts: any = {}) {
         // Every file changed since the last build is a target: events deferred
         // past the quiet window arrive together, and keeping only the last
         // one would lose the others' (already consumed) signature changes.
+        // Fast-path: user asset/static edits copy directly in <5ms instead of triggering a full page rebuild!
         pendingFiles.add(filePath);
-        if (isStaticOrAsset) pendingFullBuild = true;
+        if (isStaticOrAsset && process.env.DOCMD_DEV === 'true') pendingFullBuild = true;
         if (rebuildTimeout) clearTimeout(rebuildTimeout);
         rebuildTimeout = setTimeout(() => {
           const executeBuildFn = async () => {
@@ -370,7 +369,14 @@ export async function startDevServer(configPathOption: string, opts: any = {}) {
             rebuildQueued = false;
             watcherBuilding = true;
             try {
-              await runDevBuild(fullBuild ? undefined : targets, false);
+              const allTargetsAreAssets = !fullBuild && targets.every((t) => !(t.endsWith('.md') || t.endsWith('.markdown') || t.endsWith('.mdx') || t.endsWith('.ejs')));
+              if (allTargetsAreAssets) {
+                const { prepareAssets } = await import('../engine/assets.js');
+                await prepareAssets(config, paths.outputDir, { isDev: true, cwd: CWD, quiet: true });
+                contentQuietWindow.markRebuilt();
+              } else {
+                await runDevBuild(fullBuild ? undefined : targets, false);
+              }
               sp.done(`Rebuilt: ${label} in ${rebuildElapsed()}`, true);
               if (!targets.every(wasWrittenByRpc)) {
                 broadcastReload();
@@ -384,7 +390,7 @@ export async function startDevServer(configPathOption: string, opts: any = {}) {
             }
           };
           executeBuildFn();
-        }, 600); // 600ms: rebuild fires 600ms after user stops saving
+        }, 80); // 80ms Vite-tier debounce after save
     }
   }
 

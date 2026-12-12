@@ -4,6 +4,12 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      detach_beta_only:
+        description: 'Only unpin the beta dist-tag from all public packages (skip build & publish)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -20,6 +26,7 @@ permissions:
 jobs:
   build-native:
     name: Build native (${{ matrix.target }})
+    if: github.event_name != 'workflow_dispatch' || !inputs.detach_beta_only
     strategy:
       fail-fast: false
       matrix:
@@ -116,14 +123,14 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           cache: 'pnpm'
 
-      - name: Upgrade npm (required for OIDC provenance)
-        run: npm install -g npm@11.12.1
+      - name: Upgrade npm (required for OIDC provenance & dist-tag)
+        run: npm install -g npm@latest && npm --version
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -155,9 +162,37 @@ jobs:
       - name: Resolve workspace dependencies
         run: node tools/resolve-ws-deps.js
 
+      - name: Determine npm dist-tag
+        id: dist_tag
+        run: |
+          ROOT_VER=$(node -p "require('./package.json').version")
+          GH_PRERELEASE="${{ github.event.release.prerelease }}"
+          if [[ "$ROOT_VER" == *"-"* ]]; then
+            PRERELEASE_ID="${ROOT_VER#*-}"
+            CHANNEL="${PRERELEASE_ID%%.*}"
+            case "$CHANNEL" in
+              alpha|beta|rc|next|canary) PUBLISH_TAG="$CHANNEL" ;;
+              *) PUBLISH_TAG="beta" ;;
+            esac
+            IS_PRERELEASE=true
+            echo "Pre-release version detected: $ROOT_VER. Publishing with npm dist-tag: $PUBLISH_TAG"
+          elif [ "$GH_PRERELEASE" = "true" ]; then
+            PUBLISH_TAG="beta"
+            IS_PRERELEASE=true
+            echo "GitHub pre-release flag detected for $ROOT_VER. Publishing with npm dist-tag: $PUBLISH_TAG"
+          else
+            PUBLISH_TAG="latest"
+            IS_PRERELEASE=false
+            echo "Stable release version detected: $ROOT_VER. Publishing with npm dist-tag: $PUBLISH_TAG"
+          fi
+          echo "root_ver=$ROOT_VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$PUBLISH_TAG" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+
       - name: Pre-flight publish verification (dry-run)
         run: |
-          echo "Running pre-flight dry-run across all packages to prevent partial publishing..."
+          PUBLISH_TAG="${{ steps.dist_tag.outputs.tag }}"
+          echo "Running pre-flight dry-run across all packages (tag: $PUBLISH_TAG) to prevent partial publishing..."
           for dir in packages/* packages/legacy/* packages/plugins/* packages/engines/* packages/templates/*; do
             if [ -f "$dir/package.json" ]; then
               if grep -q '"private": true' "$dir/package.json"; then
@@ -166,9 +201,9 @@ jobs:
               pkg_name=$(node -p "require('./$dir/package.json').name")
               pkg_ver=$(node -p "require('./$dir/package.json').version")
               echo "Validating $pkg_name@$pkg_ver ($dir)..."
-              if ! npm publish "./$dir" --dry-run --access public > /dev/null 2>&1; then
+              if ! npm publish "./$dir" --dry-run --access public --tag "$PUBLISH_TAG" > /dev/null 2>&1; then
                 echo "::error::Pre-flight dry-run failed for $pkg_name in $dir. Aborting release before any package is published."
-                npm publish "./$dir" --dry-run --access public
+                npm publish "./$dir" --dry-run --access public --tag "$PUBLISH_TAG"
                 exit 1
               fi
             fi
@@ -177,16 +212,9 @@ jobs:
 
       - name: Publish to npm
         run: |
-          ROOT_VER=$(node -p "require('./package.json').version")
-          if [[ "$ROOT_VER" == *"-"* ]]; then
-            PUBLISH_TAG="beta"
-            IS_PRERELEASE=true
-            echo "Pre-release version detected: $ROOT_VER. Publishing with tag: $PUBLISH_TAG"
-          else
-            PUBLISH_TAG="latest"
-            IS_PRERELEASE=false
-            echo "Stable release version detected: $ROOT_VER. Publishing with tag: $PUBLISH_TAG"
-          fi
+          ROOT_VER="${{ steps.dist_tag.outputs.root_ver }}"
+          PUBLISH_TAG="${{ steps.dist_tag.outputs.tag }}"
+          IS_PRERELEASE="${{ steps.dist_tag.outputs.is_prerelease }}"
 
           for dir in packages/* packages/legacy/* packages/plugins/* packages/engines/* packages/templates/*; do
             if [ -f "$dir/package.json" ]; then
@@ -207,11 +235,77 @@ jobs:
                   echo "$publish_output"
                   exit 1
                 fi
-              else
-                # When releasing a stable version, keep the 'beta' dist-tag in sync so stale betas don't linger
-                if [ "$IS_PRERELEASE" = "false" ]; then
-                  npm dist-tag add "${pkg_name}@${ROOT_VER}" beta 2>/dev/null || true
+              fi
+
+              # When releasing a stable version, unpin the 'beta' dist-tag so it no longer lingers on npmjs
+              if [ "$IS_PRERELEASE" = "false" ]; then
+                rm_code=0
+                rm_output=$(npm dist-tag rm "${pkg_name}" beta 2>&1) || rm_code=$?
+                if [ $rm_code -eq 0 ]; then
+                  echo "Unpinned 'beta' dist-tag from ${pkg_name}"
+                elif echo "$rm_output" | grep -qi 'is not a dist-tag\|404\|not found'; then
+                  echo "No 'beta' dist-tag present on ${pkg_name}, skipping."
+                else
+                  echo "::warning::Could not unpin 'beta' dist-tag from ${pkg_name} (ensure 'Allow npm dist-tag' is enabled for Trusted Publisher on npmjs.com): $rm_output"
                 fi
               fi
             fi
           done
+
+  # ---------------------------------------------------------------------------
+  # Job 3 (Manual only): Unpin 'beta' dist-tag across all public packages
+  #
+  # Trigger via workflow_dispatch with detach_beta_only=true to unpin stale
+  # 'beta' dist-tags via OIDC without rebuilding or republishing packages.
+  # ---------------------------------------------------------------------------
+  detach-beta:
+    name: Unpin beta dist-tag
+    if: github.event_name == 'workflow_dispatch' && inputs.detach_beta_only
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Upgrade npm (required for OIDC dist-tag)
+        run: npm install -g npm@latest && npm --version
+
+      - name: Unpin beta dist-tag from public packages
+        run: |
+          failed=()
+          detached=0
+          skipped=0
+
+          for dir in packages/* packages/legacy/* packages/plugins/* packages/engines/* packages/templates/*; do
+            if [ -f "$dir/package.json" ]; then
+              if grep -q '"private": true' "$dir/package.json"; then
+                continue
+              fi
+              pkg_name=$(node -p "require('./$dir/package.json').name")
+              rm_code=0
+              rm_output=$(npm dist-tag rm "${pkg_name}" beta 2>&1) || rm_code=$?
+              if [ $rm_code -eq 0 ]; then
+                echo "UNPINNED  ${pkg_name}"
+                detached=$((detached + 1))
+              elif echo "$rm_output" | grep -qi 'is not a dist-tag\|404\|not found'; then
+                echo "SKIPPED   ${pkg_name} (no beta tag)"
+                skipped=$((skipped + 1))
+              else
+                echo "::error::FAILED    ${pkg_name}: ${rm_output}"
+                failed+=("${pkg_name}")
+              fi
+            fi
+          done
+
+          echo ""
+          echo "Summary: ${detached} unpinned, ${skipped} already clean, ${#failed[@]} failed"
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Failed packages:"
+            printf '  - %s\n' "${failed[@]}"
+            exit 1
+          fi

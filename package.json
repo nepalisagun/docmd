@@ -1,8 +1,8 @@
 {
   "name": "@docmd/monorepo",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "private": true,
-  "description": "Documentation compiler for humans and machines. Monorepo for @docmd/core and ecosystem.",
+  "description": "Documentation for humans and AI agents. Monorepo for @docmd/core and ecosystem.",
   "scripts": {
     "dev": "node _playground/dev.js dev",
     "live": "pnpm --filter @docmd/live build && node packages/live/bin/docmd-live.js",
@@ -34,10 +34,10 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.11",
     "chalk": "^6.0.1",
-    "docmd-search": "^0.1.7",
+    "docmd-search": "^0.1.9",
     "esbuild": "^0.28.2",
     "eslint": "^10.16.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "~8.74.0"
   },

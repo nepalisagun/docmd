@@ -16,7 +16,6 @@
 # Triggers:
 #   - Release published on GitHub
 #   - Manual workflow dispatch
-#   - Push to main (for testing)
 #
 # --------------------------------------------------------------------
 
@@ -25,9 +24,6 @@ name: Build and Push Docker Image
 on:
   release:
     types: [published]
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       push_image:
@@ -92,28 +88,25 @@ jobs:
       # Extract metadata for Docker
       # -------------------------------------------------------------------------
       - name: Extract Docker metadata
-        # Skip on plain branch pushes (the "for testing" trigger) — the
-        # build below is local-only (push: is gated to release / manual),
-        # so no tags are needed and the action's tag rules don't apply.
-        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository }}
-          # Two and only two tags are ever produced for any single image:
-          #   - The version (e.g. X.Y.Z, v-prefix stripped)
-          #   - The floating `:latest` alias
-          # `:latest` is only ever applied to released versions. A branch
-          # build or unreleased commit can never be pulled as `:latest`.
-          # flavor=latest=false disables the action's auto-latest so the
-          # only source of `:latest` is the explicit rule below.
+          # Tags produced per release:
+          #   - Exact semver version (e.g. 0.10.3 or 0.10.3-beta.0, optional 'v' stripped)
+          #   - `:latest` ONLY on stable (non-prerelease) releases
+          #   - `:beta` floating alias on pre-release builds
+          # flavor=latest=false disables the action's auto-latest so `:latest`
+          # is strictly controlled by the explicit rules below.
           flavor: |
             latest=false
           tags: |
-            # Version: ref on tag push and release events (strips 'v' prefix)
-            type=ref,event=tag
-            # :latest — only on release events
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
+            # Version: semver tag on tag push and release events (strips optional 'v', preserves -beta.N)
+            type=semver,pattern={{version}}
+            # :latest — only on stable (non-prerelease and non-hyphenated semver) release events
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease && !contains(github.ref_name, '-') }}
+            # :beta — floating alias for pre-release events or hyphenated pre-release tags (e.g. 0.10.3-beta.0)
+            type=raw,value=beta,enable=${{ github.event_name == 'release' && (github.event.release.prerelease || contains(github.ref_name, '-')) }}
             # Manual dispatch: use provided version + optional :latest
             type=raw,value=${{ inputs.version }},enable=${{ github.event_name == 'workflow_dispatch' && inputs.version != '' }}
             type=raw,value=latest,enable=${{ github.event_name == 'workflow_dispatch' && inputs.tag_latest }}

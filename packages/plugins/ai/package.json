@@ -1,6 +1,6 @@
 {
   "name": "@docmd/plugin-ai",
-  "version": "0.10.2",
+  "version": "0.10.3",
   "description": "Interactive in-page AI chat assistant grounded in documentation, powered by docmd-assistant.",
   "type": "module",
   "main": "dist/index.js",
@@ -31,7 +31,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "docmd-assistant": "^0.1.21"
+    "docmd-assistant": "^0.1.22"
   },
   "devDependencies": {
     "@docmd/api": "workspace:*",

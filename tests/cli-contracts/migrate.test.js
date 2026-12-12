@@ -17,11 +17,15 @@ import {
   DOCMD,
   setup,
   writeFile,
+  readSite,
   runTestFile
 } from '../shared.js';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const { parseMarkdownSummaryNav } = await import(pathToFileURL(path.resolve(path.dirname(DOCMD), '../commands/migrate-helpers.js')).href);
 
 let passed = 0;
 let failed = 0;
@@ -320,6 +324,192 @@ export const test = runTestFile({
       assert(/navigation:\s*\[/.test(written), 'N-9: generated config has a navigation array');
       assert(/'Home'|"Home"/.test(written) && /path:\s*['"]\/['"]/.test(written), 'N-9: navigation contains the Home entry');
       assert(/'Guide'|"Guide"/.test(written) && /children/.test(written), 'N-9: multi-level nav (Guide with children) is preserved');
+    }
+
+    // No-flag invocation prints all 14 source flags plus --from, --auto, --upgrade, --dry-run.
+    {
+      const dir = setup('migrate-no-flags-help');
+      let output = '';
+      let code = 0;
+      try {
+        output = execFileSync(process.execPath, [DOCMD, 'migrate'], { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+      } catch (e) {
+        output = (typeof e.stdout === 'string' ? e.stdout : '') + (typeof e.stderr === 'string' ? e.stderr : '');
+        code = e.status == null ? -1 : e.status;
+      }
+      assert(code === 1, 'No flags: exits 1');
+      for (const flag of ['--docusaurus', '--mkdocs', '--vitepress', '--starlight', '--mintlify', '--gitbook', '--nextra', '--fumadocs', '--vocs', '--rspress', '--docsify', '--mdbook', '--hugo', '--readme', '--fern', '--redocly', '--vuepress', '--docus', '--jekyll', '--github-wiki', '--from', '--auto', '--upgrade', '--dry-run']) {
+        assert(output.includes(flag), `No flags: help output lists ${flag}`);
+      }
+    }
+
+    // Mintlify v2 (docs.json) with --auto: converts <Check>, preserves logo & nav, enables mdx plugin.
+    {
+      const dir = setup('migrate-mintlify-auto');
+      writeFile(dir, 'docs.json', JSON.stringify({
+        name: 'Mint Starter',
+        favicon: '/favicon.svg',
+        logo: { light: '/logo/light.svg', dark: '/logo/dark.svg' },
+        navigation: { pages: [{ group: 'Getting Started', pages: ['index', 'quickstart'] }] }
+      }, null, 2));
+      writeFile(dir, 'index.mdx', '# Intro\n\n<Check>Ready</Check>\n');
+      writeFile(dir, 'quickstart.mdx', '# Quickstart\n\n<Note>Heads up</Note>\n');
+      writeFile(dir, 'logo/light.svg', '<svg/>');
+      writeFile(dir, 'favicon.svg', '<svg/>');
+
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--auto'], { cwd: dir, stdio: 'pipe' });
+      const cfg = fs.readFileSync(path.join(dir, 'docmd.config.js'), 'utf8');
+      const idx = fs.readFileSync(path.join(dir, 'docs/index.mdx'), 'utf8');
+      const qs = fs.readFileSync(path.join(dir, 'docs/quickstart.mdx'), 'utf8');
+      assert(cfg.includes('Mint Starter') && cfg.includes('mdx: true'), 'Mintlify: extracts title and enables plugins.mdx');
+      assert(cfg.includes('Getting Started') && cfg.includes('/quickstart/'), 'Mintlify: converts navigation groups/pages');
+      assert(fs.existsSync(path.join(dir, 'static/logo/light.svg')) && fs.existsSync(path.join(dir, 'static/favicon.svg')), 'Mintlify: moves logos and favicon to static/');
+      assert(idx.includes('<Callout type="tip">Ready</Callout>'), 'Mintlify: converts <Check> to <Callout type="tip">');
+      assert(qs.includes('<Callout type="info">Heads up</Callout>'), 'Mintlify: converts <Note> to <Callout type="info">');
+    }
+
+    // GitBook (.gitbook.yaml + SUMMARY.md + {% hint %}) with --from gitbook.
+    {
+      const dir = setup('migrate-gitbook-from');
+      writeFile(dir, '.gitbook.yaml', 'root: ./\n');
+      writeFile(dir, 'SUMMARY.md', '# Table of contents\n\n* [Welcome](README.md)\n* [Guide](guide/start.md)\n');
+      writeFile(dir, 'README.md', '# Welcome\n\n{% hint style="warning" %}\nWatch out.\n{% endhint %}\n');
+      writeFile(dir, 'guide/start.md', '# Start\n');
+
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--from', 'gitbook'], { cwd: dir, stdio: 'pipe' });
+      const idx = fs.readFileSync(path.join(dir, 'docs/index.md'), 'utf8');
+      const cfg = fs.readFileSync(path.join(dir, 'docmd.config.js'), 'utf8');
+      assert(idx.includes('::: callout warning') && idx.includes('Watch out.'), 'GitBook: converts {% hint %} to native callout and renames README.md to index.md');
+      assert(cfg.includes('/guide/start/'), 'GitBook: parses SUMMARY.md into navigation');
+    }
+
+    // Nextra (_meta.json), Fumadocs (meta.json), Rspress (:::tip{title="..."}), Docsify (?>), mdBook, Hugo (_index.md), ReadMe (> 📘).
+    {
+      const nextraDir = setup('migrate-nextra');
+      writeFile(nextraDir, 'theme.config.tsx', 'export default { logo: <span>Nextra Docs</span> }\n');
+      writeFile(nextraDir, 'pages/_meta.json', JSON.stringify({ index: 'Home', intro: 'Intro' }));
+      writeFile(nextraDir, 'pages/index.mdx', '# Home\n');
+      writeFile(nextraDir, 'pages/intro.mdx', '# Intro\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--nextra'], { cwd: nextraDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(nextraDir, 'docmd.config.js'), 'utf8').includes('Nextra Docs'), 'Nextra: extracts logo title and migrates pages/');
+
+      const fumaDir = setup('migrate-fumadocs');
+      writeFile(fumaDir, 'source.config.ts', 'export default {};\n');
+      writeFile(fumaDir, 'content/docs/meta.json', JSON.stringify({ title: 'Docs', pages: ['index', 'guide'] }));
+      writeFile(fumaDir, 'content/docs/index.mdx', '# Home\n');
+      writeFile(fumaDir, 'content/docs/guide.mdx', '# Guide\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--fumadocs'], { cwd: fumaDir, stdio: 'pipe' });
+      assert(fs.existsSync(path.join(fumaDir, 'docs/guide.mdx')) && fs.readFileSync(path.join(fumaDir, 'docmd.config.js'), 'utf8').includes('/guide/'), 'Fumadocs: migrates content/docs and parses meta.json');
+
+      const rspressDir = setup('migrate-rspress');
+      writeFile(rspressDir, 'rspress.config.ts', "export default { title: 'Rspress Demo' };\n");
+      writeFile(rspressDir, 'docs/index.md', '# Home\n\n:::tip{title="Pro Tip"}\nHi\n:::\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--rspress'], { cwd: rspressDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(rspressDir, 'docs/index.md'), 'utf8').includes('::: callout tip "Pro Tip"'), 'Rspress: converts :::tip{title="..."} to native callout');
+
+      const docsifyDir = setup('migrate-docsify');
+      writeFile(docsifyDir, 'index.html', '<script>window.$docsify = { name: "Docsify Site" }</script>\n');
+      writeFile(docsifyDir, '_sidebar.md', '* [Home](README.md)\n* [API](api.md)\n');
+      writeFile(docsifyDir, 'README.md', '# Home\n\n?> Useful tip\n');
+      writeFile(docsifyDir, 'api.md', '# API\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--docsify'], { cwd: docsifyDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(docsifyDir, 'docs/index.md'), 'utf8').includes('::: callout tip'), 'Docsify: converts ?> callout and parses _sidebar.md');
+
+      const mdbookDir = setup('migrate-mdbook');
+      writeFile(mdbookDir, 'book.toml', '[book]\ntitle = "My Book"\nsrc = "src"\n');
+      writeFile(mdbookDir, 'src/SUMMARY.md', '- [Chapter 1](ch1.md)\n');
+      writeFile(mdbookDir, 'src/ch1.md', '# Chapter 1\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--mdbook'], { cwd: mdbookDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(mdbookDir, 'docmd.config.js'), 'utf8').includes('My Book'), 'mdBook: extracts book.toml title and SUMMARY.md nav');
+
+      const hugoDir = setup('migrate-hugo');
+      writeFile(hugoDir, 'hugo.toml', 'title = "Hugo Site"\nbaseURL = "https://docs.example.com/"\n');
+      writeFile(hugoDir, 'content/docs/_index.md', '# Docs\n\n{{< callout type="warning" >}}\nWarn\n{{< /callout >}}\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--hugo'], { cwd: hugoDir, stdio: 'pipe' });
+      assert(fs.existsSync(path.join(hugoDir, 'docs/index.md')) && fs.readFileSync(path.join(hugoDir, 'docs/index.md'), 'utf8').includes('::: callout warning'), 'Hugo: renames _index.md to index.md and converts shortcodes');
+
+      const readmeDir = setup('migrate-readme');
+      writeFile(readmeDir, 'docs/_order.yaml', '- intro\n');
+      writeFile(readmeDir, 'docs/intro.md', '---\ntitle: Intro\nexcerpt: Short desc\n---\n\n> 📘 Note\n> Body line\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--readme'], { cwd: readmeDir, stdio: 'pipe' });
+      const rmMd = fs.readFileSync(path.join(readmeDir, 'docs/intro.md'), 'utf8');
+      assert(rmMd.includes('description: Short desc') && rmMd.includes('::: callout info "Note"'), 'ReadMe: maps excerpt to description and converts emoji callouts');
+
+      // Fern, Redocly, VuePress, Docus, Jekyll, GitHub Wiki
+      const fernDir = setup('migrate-fern');
+      writeFile(fernDir, 'fern/docs.yml', 'title: Fern Docs\n');
+      writeFile(fernDir, 'fern/pages/welcome.mdx', '# Welcome\n\n<Note>From Fern</Note>\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--auto'], { cwd: fernDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(fernDir, 'docs/welcome.mdx'), 'utf8').includes('<Callout type="info">From Fern</Callout>'), 'Fern: auto-detected and converts <Note>');
+
+      const redoclyDir = setup('migrate-redocly');
+      writeFile(redoclyDir, 'redocly.yaml', 'title: Redocly Realm\n');
+      writeFile(redoclyDir, 'docs/index.md', '# API\n\n{% admonition type="warning" name="Rate Limit" %}\n100 rpm\n{% /admonition %}\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--redocly'], { cwd: redoclyDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(redoclyDir, 'docs/index.md'), 'utf8').includes('::: callout warning "Rate Limit"'), 'Redocly: converts {% admonition %} to callout');
+
+      const vp2Dir = setup('migrate-vuepress');
+      writeFile(vp2Dir, '.vuepress/config.js', "module.exports = { title: 'VuePress Docs' };\n");
+      writeFile(vp2Dir, 'README.md', '# Home\n\n::: tip\nVP2 tip\n:::\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--vuepress'], { cwd: vp2Dir, stdio: 'pipe' });
+      assert(fs.existsSync(path.join(vp2Dir, 'docs/index.md')) && fs.readFileSync(path.join(vp2Dir, 'docs/index.md'), 'utf8').includes('::: callout tip'), 'VuePress: renames README.md to index.md and converts containers');
+
+      const docusDir = setup('migrate-docus');
+      writeFile(docusDir, 'nuxt.config.ts', "export default defineNuxtConfig({});\n");
+      writeFile(docusDir, 'app.config.ts', "export default defineAppConfig({ docus: { title: 'Docus Docs' } });\n");
+      writeFile(docusDir, 'content/index.md', '# Docus\n\n:::alert\nHi\n:::\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--docus'], { cwd: docusDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(docusDir, 'docmd.config.js'), 'utf8').includes('Docus Docs'), 'Docus: extracts app.config title and migrates content/');
+
+      const jekyllDir = setup('migrate-jekyll');
+      writeFile(jekyllDir, '_config.yml', 'title: Jekyll Docs\nurl: https://example.org\n');
+      writeFile(jekyllDir, 'docs/guide.md', '---\ntitle: Guide\nlayout: default\nnav_order: 2\n---\n\n# Guide\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--jekyll'], { cwd: jekyllDir, stdio: 'pipe' });
+      assert(fs.readFileSync(path.join(jekyllDir, 'docs/guide.md'), 'utf8').includes('order: 2'), 'Jekyll: maps nav_order to order and drops layout');
+
+      const wikiDir = setup('migrate-github-wiki');
+      writeFile(wikiDir, 'Home.md', '# Project Wiki\n\nSee [[Getting Started]] and [[API|API-Reference]].\n');
+      writeFile(wikiDir, '_Sidebar.md', '* [Home](Home.md)\n* [Getting Started](Getting-Started.md)\n');
+      writeFile(wikiDir, 'Getting-Started.md', '# Getting Started\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--github-wiki'], { cwd: wikiDir, stdio: 'pipe' });
+      const wikiIdx = fs.readFileSync(path.join(wikiDir, 'docs/index.md'), 'utf8');
+      assert(wikiIdx.includes('[Getting Started](/getting-started/)') && wikiIdx.includes('[API](/api-reference/)'), 'GitHub Wiki: renames Home.md and converts [[Wiki Links]]');
+    }
+
+    // Nested SUMMARY.md / _sidebar.md entries reach the sidebar of the built site.
+    for (const { source, marker, list, root = '' } of [
+      { source: 'gitbook', marker: ['.gitbook.yaml', 'root: ./\n'], list: 'SUMMARY.md' },
+      { source: 'mdbook', marker: ['book.toml', '[book]\ntitle = "Book"\n'], list: 'SUMMARY.md', root: 'src/' },
+      { source: 'docsify', marker: ['index.html', '<script>window.$docsify = {}</script>\n'], list: '_sidebar.md' },
+      { source: 'github-wiki', marker: ['Home.md', '# Home\n'], list: '_Sidebar.md' },
+    ]) {
+      const dir = setup(`migrate-nested-nav-${source}`);
+      writeFile(dir, ...marker);
+      writeFile(dir, `${root}${list}`, '* [Welcome](README.md)\n* [Guide](guide/README.md)\n  * [Install](guide/install.md)\n');
+      writeFile(dir, `${root}README.md`, '# Welcome\n');
+      writeFile(dir, `${root}guide/README.md`, '# Guide\n');
+      writeFile(dir, `${root}guide/install.md`, '# Install\n');
+      execFileSync(process.execPath, [DOCMD, 'migrate', '--from', source], { cwd: dir, stdio: 'pipe' });
+      execFileSync(process.execPath, [DOCMD, 'build'], { cwd: dir, stdio: 'pipe' });
+      const submenu = (readSite(dir, 'guide/install/index.html') || '').match(/<ul class="submenu">[\s\S]*?<\/ul>/);
+      assert(submenu && submenu[0].includes('Install'), `${source}: nested entry is in the sidebar of the built site`);
+    }
+
+    // Nesting rules of the shared list parser. `A(B)` means B is a child of A.
+    {
+      const outline = (items) => items.map((i) => i.title + (i.children ? `(${outline(i.children)})` : '')).join(' ');
+      for (const [name, list, expected] of [
+        ['three levels, then back to the top', '* [A](a.md)\n  * [B](b.md)\n    * [C](c.md)\n* [D](d.md)', 'A(B(C)) D'],
+        ['4 spaces and blank lines', '- [A](a.md)\n\n    - [B](b.md)\n\n    - [C](c.md)\n', 'A(B C)'],
+        ['a tab is as deep as 4 spaces', '* [A](a.md)\n\t* [B](b.md)\n    * [C](c.md)\n* [D](d.md)\n  * [E](e.md)\n\t* [F](f.md)\n', 'A(B C) D(E(F))'],
+        ['below a heading', '* [A](a.md)\n\n## G\n\n* [B](b.md)\n  * [C](c.md)\n', 'A G(B(C))'],
+        ['below an external link and a draft', '* [A](https://example.com)\n  * [B](b.md)\n* [C]()\n  * [D](d.md)\n', 'A(B) C(D)'],
+        ['a comment or a wrapped line keeps the parent', '* [A](a.md)\n<!--\n  * [Old](old.md)\n-->\n  * [B](b.md)\nmore text\n    * [C](c.md)\n', 'A(B(C))'],
+        ['an item without a link does not give its links to the item above', '* [A](a.md)\n* Text\n  * [B](b.md)\n* [C](c.md)\n  1. [Number](n.md)\n     * [D](d.md)\n', 'A B C(D)'],
+      ]) {
+        const actual = outline(parseMarkdownSummaryNav(list));
+        assert(actual === expected, `Nested nav: ${name} (${actual})`);
+      }
     }
   }
 });

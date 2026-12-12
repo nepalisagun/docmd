@@ -13,6 +13,50 @@
  */
 
 /**
+ * Convert a file/folder name to a URL-safe slug. Output paths, generated nav
+ * links and links written in markdown all go through this, so they agree.
+ *
+ * Examples:
+ *   "folder with space"  → "folder-with-space"
+ *   "my file (draft)"   → "my-file-draft"
+ *   "already-slug_ok"   → "already-slug_ok"  (no change)
+ */
+export function slugifyPathSegment(name: string): string {
+  // Single-pass O(n) slugifier (avoids regex backtracking / CodeQL js/polynomial-redos):
+  // keeps [a-zA-Z0-9_.~], maps spaces/unsafe chars/hyphens to a single '-',
+  // and strips leading and trailing hyphens.
+  let out = '';
+  let lastWasHyphen = false;
+  for (let i = 0; i < name.length; i++) {
+    const ch = name.charCodeAt(i);
+    const isAllowed =
+      (ch >= 48 && ch <= 57) ||  // 0-9
+      (ch >= 65 && ch <= 90) ||  // A-Z
+      (ch >= 97 && ch <= 122) || // a-z
+      ch === 95 ||               // _
+      ch === 46 ||               // .
+      ch === 126;                // ~
+    if (isAllowed) {
+      out += name[i];
+      lastWasHyphen = false;
+    } else if (out.length > 0 && !lastWasHyphen) {
+      out += '-';
+      lastWasHyphen = true;
+    }
+  }
+  if (out.endsWith('-')) out = out.slice(0, -1);
+  return out || name;
+}
+
+function safeDecode(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/**
  * Result of processing a href through the normaliser.
  */
 export interface NormalizedHref {
@@ -100,19 +144,11 @@ export function resolveHref(href: string): NormalizedHref {
     href = href.substring(0, queryIndex);
   }
 
-  // 6. Strip .md, .html, .htm, and .ejs extensions
+  // 6. Strip .md, .markdown, .mdx, .html, .htm, and .ejs extensions
   let strippedExtension = false;
-  if (href.endsWith('.md')) {
-    href = href.slice(0, -3);
-    strippedExtension = true;
-  } else if (href.endsWith('.html')) {
-    href = href.slice(0, -5);
-    strippedExtension = true;
-  } else if (href.endsWith('.htm')) {
-    href = href.slice(0, -4);
-    strippedExtension = true;
-  } else if (href.endsWith('.ejs')) {
-    href = href.slice(0, -4);
+  const pageExtMatch = href.match(/\.(md|markdown|mdx|html|htm|ejs)$/i);
+  if (pageExtMatch) {
+    href = href.slice(0, -pageExtMatch[0].length);
     strippedExtension = true;
   }
 
@@ -127,6 +163,13 @@ export function resolveHref(href: string): NormalizedHref {
       return { href: href + query + hash, isExternal, isRaw: true };
     }
   }
+
+  // 6.6 Pages are written to slugified paths ("my page.md" → my-page/), so slug
+  //     each segment of the link the same way, after decoding "%20" and friends
+  href = href
+    .split('/')
+    .map(seg => (seg === '' || seg === '.' || seg === '..' ? seg : slugifyPathSegment(safeDecode(seg))))
+    .join('/');
 
   // 7. Strip trailing /index or /README (the page is the folder root)
   //    Handles: dir/index, ./dir/index, ../dir/index, /dir/index

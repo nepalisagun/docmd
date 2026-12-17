@@ -1,6 +1,6 @@
 {
   "name": "doc.md",
-  "version": "0.10.3",
+  "version": "0.11.0-beta.1",
   "description": "Legacy compatibility package redirecting to @docmd/core.",
   "bin": {
     "docmd": "bin/docmd.js"
@@ -31,7 +31,7 @@
   "bugs": {
     "url": "https://github.com/docmd-io/docmd/issues"
   },
-  "homepage": "https://docmd.io",
+  "homepage": "https://docs.docmd.io",
   "funding": "https://github.com/sponsors/docmd-io",
   "license": "MIT"
 }

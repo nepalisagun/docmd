@@ -1,6 +1,6 @@
 {
   "name": "@docmd/plugin-search",
-  "version": "0.10.3",
+  "version": "0.11.0-beta.1",
   "description": "Offline full-text search indexer powered by minisearch for docmd sites.",
   "type": "module",
   "main": "dist/index.js",
@@ -24,16 +24,19 @@
   },
   "files": [
     "dist",
+    "assets",
     "i18n"
   ],
   "engines": {
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "markdown-it": "^15.0.3",
+    "markdown-it": "^15.1.0",
     "minisearch": "^7.2.0"
   },
   "peerDependencies": {
+    "@docmd/api": "workspace:*",
+    "@docmd/runtime": "workspace:*",
     "docmd-search": ">=0.1.8"
   },
   "peerDependenciesMeta": {
@@ -43,8 +46,9 @@
   },
   "devDependencies": {
     "@docmd/api": "workspace:*",
+    "@docmd/runtime": "workspace:*",
     "@types/markdown-it": "^14.2.0",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "esbuild": "^0.28.2"
   },
   "keywords": [
@@ -72,7 +76,7 @@
   "bugs": {
     "url": "https://github.com/docmd-io/docmd/issues"
   },
-  "homepage": "https://docmd.io",
+  "homepage": "https://docs.docmd.io/plugins/search/",
   "funding": "https://github.com/sponsors/docmd-io",
   "license": "MIT"
 }

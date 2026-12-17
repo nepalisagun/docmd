@@ -1,6 +1,6 @@
 {
   "name": "@docmd/parser",
-  "version": "0.10.3",
+  "version": "0.11.0-beta.1",
   "description": "Isomorphic Markdown parser and container normaliser for docmd.",
   "type": "module",
   "main": "dist/index.js",
@@ -22,13 +22,13 @@
     "lite-hl": "^0.2.3",
     "lite-matter": "^0.1.4",
     "lite-template": "^0.1.5",
-    "lucide-static": "^1.89.0",
-    "markdown-it": "^15.0.3",
+    "lucide-static": "^1.94.0",
+    "markdown-it": "^15.1.0",
     "markdown-it-abbr": "^2.0.0",
     "markdown-it-attrs": "^5.0.1",
     "markdown-it-deflist": "^4.0.0",
     "markdown-it-emoji": "^3.1.0",
-    "markdown-it-footnote": "^4.0.0",
+    "markdown-it-footnote": "^4.1.0",
     "markdown-it-task-lists": "^2.1.1"
   },
   "keywords": [
@@ -59,7 +59,7 @@
   "bugs": {
     "url": "https://github.com/docmd-io/docmd/issues"
   },
-  "homepage": "https://docmd.io",
+  "homepage": "https://docs.docmd.io/content/syntax/",
   "funding": "https://github.com/sponsors/docmd-io",
   "license": "MIT"
 }

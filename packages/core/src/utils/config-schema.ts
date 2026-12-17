@@ -17,17 +17,31 @@ import { normalizeServeConfig } from '../server/serve-config.js';
 import { normalizeNavPaths, normalizeMenubarPaths } from '@docmd/parser';
 
 /**
- * CSS themes shipped with @docmd/themes. Any other value of `theme.name`
- * is treated as a template name (see Section 4.0 of normalizeConfig).
- *
- * The "none" sentinel value suppresses the CSS overlay entirely.
+ * Legacy classic palettes (now owned by @docmd/template-classic).
  */
-const KNOWN_CSS_THEMES: ReadonlySet<string> = new Set([
-    'default',
+const CLASSIC_PALETTES: ReadonlySet<string> = new Set([
     'sky',
     'ruby',
     'retro',
+]);
+
+/**
+ * Built-in CSS color palettes for the default template (@docmd/ui).
+ */
+const DEFAULT_PALETTES: ReadonlySet<string> = new Set([
+    'default',
+    'indigo',
+    'emerald',
+    'amber',
+    'rose',
+    'violet',
+    'slate',
     'none',
+]);
+
+const KNOWN_PALETTES: ReadonlySet<string> = new Set([
+    ...DEFAULT_PALETTES,
+    ...CLASSIC_PALETTES,
 ]);
 
 /**
@@ -150,7 +164,8 @@ export function normalizeConfig(userConfig: any, options: any = {}) {
     } else if (config.url) {
       try {
         const parsedUrl = new URL(config.url);
-        const pathname = parsedUrl.pathname.replace(/\/+$/, '');
+        let pathname = parsedUrl.pathname;
+        while (pathname.endsWith('/')) pathname = pathname.slice(0, -1);
         if (pathname && pathname !== '/') {
           workspaceBase = pathname + '/';
         }
@@ -174,8 +189,9 @@ export function normalizeConfig(userConfig: any, options: any = {}) {
     const projectPrefix = process.env.DOCMD_PROJECT_PREFIX || '';
     if (projectPrefix && projectPrefix !== '/') {
       if (workspaceBase !== '/') {
-        const cleanBase = workspaceBase.replace(/\/+$/, '');
-        const cleanPrefix = projectPrefix.replace(/^\/+/, '').replace(/\/+$/, '');
+        let cleanBase = workspaceBase;
+        while (cleanBase.endsWith('/')) cleanBase = cleanBase.slice(0, -1);
+        const cleanPrefix = projectPrefix.split('/').filter(Boolean).join('/');
         if (cleanBase.endsWith('/' + cleanPrefix) || cleanBase === '/' + cleanPrefix) {
           config.base = workspaceBase;
         } else {
@@ -352,6 +368,7 @@ export function normalizeConfig(userConfig: any, options: any = {}) {
 
     config.layout = {
         spa: true,
+        transitions: true,
         breadcrumbs: true,
         ...userLayout,
         titleSeparator: rawTitleSeparator,
@@ -535,17 +552,42 @@ export function normalizeConfig(userConfig: any, options: any = {}) {
     // Ensure defaultMode is still available for legacy templates/plugins
     config.theme.defaultMode = config.theme.appearance;
 
-    // --- 4.0. Theme name → Template auto-promotion (new in 0.8.7) ---
-    // The CSS themes shipped with @docmd/themes are a known, short list.
-    // Any other value in `theme.name` is treated as a template name (so
-    // users only need to learn ONE key: `theme.name`).
-    // Explicit `theme.template` always wins.
-    if (config.theme.name && !config.theme.template && !KNOWN_CSS_THEMES.has(config.theme.name)) {
+    // --- 4.0. Template & Palette Resolution (0.10.4 unified model) ---
+    // Preferred schema:
+    //   template: "default" | "classic" | "summer" | "@docmd/template-..."
+    //   theme: { palette: "default" | "indigo" | "emerald" | ..., appearance, font, codeHighlight, customCss }
+    //
+    // Full backwards compatibility:
+    //   - `theme.template` falls back into top-level `config.template`
+    //   - Legacy `theme.name` in CLASSIC_PALETTES ('sky', 'ruby', 'retro') auto-routes
+    //     to `template: "classic"` + `theme.palette = name` (when no explicit template was set)
+    //   - Legacy `theme.name` in DEFAULT_PALETTES maps into `theme.palette`
+    //   - Legacy `theme.name` outside KNOWN_PALETTES (e.g. 'summer', 'classic') promotes into `template`
+    if (!config.template && config.theme.template) {
+        config.template = config.theme.template;
+    }
+    if (config.template && !config.theme.template) {
+        config.theme.template = config.template;
+    }
+    if (config.theme.name && !config.template && CLASSIC_PALETTES.has(config.theme.name)) {
+        config.template = 'classic';
+        config.theme.template = 'classic';
+        if (!config.theme.palette) {
+            config.theme.palette = config.theme.name;
+        }
+    } else if (config.theme.name && !config.template && !KNOWN_PALETTES.has(config.theme.name)) {
+        config.template = config.theme.name;
         config.theme.template = config.theme.name;
-        // Keep `theme.name` so the original intent is preserved, but
-        // mark the theme as "no CSS overlay" so the generator does not
-        // try to load `docmd-theme-${name}.css` (which would 404).
         config.theme._noCssOverlay = true;
+    }
+    if (!config.theme.palette && config.theme.name && KNOWN_PALETTES.has(config.theme.name)) {
+        config.theme.palette = config.theme.name;
+    }
+    if (!config.theme.palette) {
+        config.theme.palette = 'default';
+    }
+    if (!config.theme.font) {
+        config.theme.font = 'default';
     }
 
     // --- 4.1. Cookie Consent (new in 0.8.7) ---
@@ -665,6 +707,8 @@ export function normalizeConfig(userConfig: any, options: any = {}) {
                 id: v.id,
                 dir: v.dir || `docs-${v.id}`,
                 label: v.label || v.id,
+                tag: v.tag !== undefined ? v.tag : undefined,
+                badge: v.badge !== undefined ? v.badge : undefined,
                 navigation: v.navigation || null,
                 banner: v.banner !== undefined ? v.banner : undefined,
                 banners: v.banners !== undefined ? v.banners : undefined,
@@ -699,6 +743,8 @@ export function normalizeConfig(userConfig: any, options: any = {}) {
                 return {
                     id: loc.id,
                     label: loc.label || loc.id,
+                    tag: loc.tag !== undefined ? loc.tag : undefined,
+                    badge: loc.badge !== undefined ? loc.badge : undefined,
                     dir: loc.dir || defaultDir,
                     translations: loc.translations || {},
                     banner: loc.banner !== undefined ? loc.banner : undefined,

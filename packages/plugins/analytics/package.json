@@ -1,6 +1,6 @@
 {
   "name": "@docmd/plugin-analytics",
-  "version": "0.10.3",
+  "version": "0.11.0-beta.1",
   "description": "Google Analytics (GA4) integration plugin for docmd sites.",
   "type": "module",
   "main": "dist/index.js",
@@ -58,7 +58,7 @@
   "bugs": {
     "url": "https://github.com/docmd-io/docmd/issues"
   },
-  "homepage": "https://docmd.io",
+  "homepage": "https://docs.docmd.io/plugins/analytics/",
   "funding": "https://github.com/sponsors/docmd-io",
   "license": "MIT"
 }

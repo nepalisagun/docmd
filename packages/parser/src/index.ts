@@ -15,6 +15,7 @@
 import { createMarkdownProcessor, processContent, processContentAsync, flushNormaliserWarnings, setNormaliserVerbose } from './markdown-processor.js';
 import { renderTemplateAsync } from './html-renderer.js';
 import { renderIcon, registerIconResolver, clearIconResolvers, type IconResolver } from './utils/icon-renderer.js';
+import { renderTagBadge, type ItemTagInput } from './utils/tag-badge.js';
 import { validateConfig } from './utils/validator.js';
 
 export {
@@ -27,6 +28,8 @@ export {
 
   // Utils
   renderIcon,
+  renderTagBadge,
+  type ItemTagInput,
   registerIconResolver,
   clearIconResolvers,
   type IconResolver,
@@ -36,6 +39,13 @@ export {
 
 export { parseContainerHeader, stripContainerComment, parseTitleAndIcon } from './utils/container-helper.js';
 export { createDepthTrackingContainer } from './features/index.js';
+export {
+  renderBlogsContainer,
+  hydrateBlogsPlaceholders,
+  parseBlogsOptions,
+  type BlogArticleMeta,
+  type BlogsContainerOptions
+} from './features/blogs.js';
 export {
   normaliseContainers,
   classifyLine,

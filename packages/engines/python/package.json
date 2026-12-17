@@ -1,6 +1,6 @@
 {
   "name": "@docmd/engine-python",
-  "version": "0.10.3",
+  "version": "0.11.0-beta.1",
   "description": "Python runtime bridge and markdown rendering engine for docmd.",
   "type": "module",
   "main": "dist/index.js",
@@ -22,7 +22,7 @@
     "node": ">=20.0.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.12"
   },
   "keywords": [
     "docmd",
@@ -48,7 +48,7 @@
   "bugs": {
     "url": "https://github.com/docmd-io/docmd/issues"
   },
-  "homepage": "https://docmd.io",
+  "homepage": "https://docs.docmd.io/development/engines/python/",
   "funding": "https://github.com/sponsors/docmd-io",
   "license": "MIT"
 }

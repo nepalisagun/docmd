@@ -1,6 +1,6 @@
 {
   "name": "@docmd/plugin-git",
-  "version": "0.10.3",
+  "version": "0.11.0-beta.1",
   "description": "Git-based metadata, contributor histories, and edit links generator for docmd.",
   "type": "module",
   "main": "dist/index.js",
@@ -41,11 +41,13 @@
     "node": ">=20.0.0"
   },
   "peerDependencies": {
-    "@docmd/api": "workspace:*"
+    "@docmd/api": "workspace:*",
+    "@docmd/runtime": "workspace:*"
   },
   "devDependencies": {
     "@docmd/api": "workspace:*",
-    "@types/node": "^26.6.11"
+    "@docmd/runtime": "workspace:*",
+    "@types/node": "^26.6.12"
   },
   "keywords": [
     "docmd",
@@ -73,7 +75,7 @@
   "bugs": {
     "url": "https://github.com/docmd-io/docmd/issues"
   },
-  "homepage": "https://docmd.io",
+  "homepage": "https://docs.docmd.io/plugins/git/",
   "funding": "https://github.com/sponsors/docmd-io",
   "license": "MIT"
 }

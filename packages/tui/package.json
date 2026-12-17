@@ -1,6 +1,6 @@
 {
   "name": "@docmd/tui",
-  "version": "0.10.3",
+  "version": "0.11.0-beta.1",
   "description": "Structured terminal interface, logging, and diagnostics output for docmd CLI.",
   "type": "module",
   "main": "dist/index.js",
@@ -24,7 +24,7 @@
     "chalk": "^6.0.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^6.0.3"
   },
   "keywords": [
@@ -53,7 +53,7 @@
   "bugs": {
     "url": "https://github.com/docmd-io/docmd/issues"
   },
-  "homepage": "https://docmd.io",
+  "homepage": "https://docs.docmd.io",
   "funding": "https://github.com/sponsors/docmd-io",
   "license": "MIT"
 }

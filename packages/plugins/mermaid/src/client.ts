@@ -19,6 +19,8 @@ import { fixSvgNamespaces } from './svg-utils.js';
   'use strict';
   let counter = 0;
   let iconsRegistered = false;
+  let isRendering = false;
+  let needsRerender = false;
 
 
   function getThemeForElement(el: HTMLElement) {
@@ -29,36 +31,49 @@ import { fixSvgNamespaces } from './svg-utils.js';
   }
 
   async function renderAll() {
-    if (!iconsRegistered) {
-      try {
-        mermaid.registerIconPacks([
-          {
-            name: 'icon',
-            loader: () =>
-              fetch('https://unpkg.com/@iconify-json/lucide@1/icons.json').then((res) => {
-                if (!res.ok) throw new Error(`Failed to load icons: ${res.statusText}`);
-                return res.json();
-              }),
-          },
-        ]);
-        iconsRegistered = true;
-      } catch (e) {
-        console.warn('Mermaid icon registration failed:', e);
-      }
+    if (isRendering) {
+      needsRerender = true;
+      return;
     }
+    isRendering = true;
+    try {
+      if (!iconsRegistered) {
+        try {
+          mermaid.registerIconPacks([
+            {
+              name: 'icon',
+              loader: () => {
+                if (window.location.protocol === 'file:') {
+                  return Promise.resolve({ prefix: 'icon', icons: {} });
+                }
+                // audit-ignore: lazy opt-in Mermaid architecture-beta icon pack (only fetched when diagram uses icon:*)
+                return fetch('https://unpkg.com/@iconify-json/lucide@1/icons.json').then((res) => {
+                  if (!res.ok) throw new Error(`Failed to load icons: ${res.statusText}`);
+                  return res.json();
+                });
+              },
+            },
+          ]);
+          iconsRegistered = true;
+        } catch (e) {
+          console.warn('Mermaid icon registration failed:', e);
+        }
+      }
 
-    // Ensure DOM is settled
-    await new Promise(resolve => requestAnimationFrame(resolve));
+      // Ensure DOM is settled
+      await new Promise(resolve => requestAnimationFrame(resolve));
 
-    const elements = document.querySelectorAll('.mermaid:not([data-processed="true"])') as NodeListOf<HTMLElement>;
+      const elements = document.querySelectorAll('.mermaid:not([data-processed="true"]):not([data-processed="pending"])') as NodeListOf<HTMLElement>;
 
-    for (const el of elements) {
-      if (!el.dataset.original) el.dataset.original = el.textContent || '';
-      const code = el.dataset.original;
+      for (const el of elements) {
+        if (!el.isConnected) continue;
+        el.setAttribute('data-processed', 'pending');
+        if (!el.dataset.original) el.dataset.original = el.textContent || '';
+        const code = el.dataset.original;
 
       try {
         const elemTheme = getThemeForElement(el);
-        mermaid.initialize({ startOnLoad: false, theme: elemTheme as any, securityLevel: 'loose' });
+        mermaid.initialize({ startOnLoad: false, theme: elemTheme as any, securityLevel: 'strict' });
         const id = `mermaid-svg-${counter++}`;
         const { svg } = await mermaid.render(id, code);
 
@@ -152,11 +167,11 @@ import { fixSvgNamespaces } from './svg-utils.js';
           translateX = 0;
           translateY = 0;
           
-          // Let the SVG naturally size itself with max constraints
-          svgEl.style.width = '';
-          svgEl.style.height = '';
+          // Let the SVG size generously inside the spacious diagram canvas
+          svgEl.style.width = '100%';
+          svgEl.style.height = 'auto';
           svgEl.style.maxWidth = '100%';
-          svgEl.style.maxHeight = '420px';
+          svgEl.style.maxHeight = '560px';
           svgEl.style.transformOrigin = 'center';
           wrapper.style.height = 'auto'; // Remove any dynamic height
           
@@ -241,6 +256,13 @@ import { fixSvgNamespaces } from './svg-utils.js';
       } catch (err) {
         console.error(err);
         el.setAttribute('data-processed', 'error');
+      }
+      }
+    } finally {
+      isRendering = false;
+      if (needsRerender) {
+        needsRerender = false;
+        renderAll();
       }
     }
   }

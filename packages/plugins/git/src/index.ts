@@ -22,7 +22,7 @@ import crypto from 'crypto';
 const execFileAsync = promisify(execFile);
 import { fileURLToPath } from 'url';
 
-import type { PluginDescriptor, PageContext, Engine } from '@docmd/api';
+import type { PluginDescriptor, Engine } from '@docmd/api';
 
 // ---------------------------------------------------------------------------
 // Engine Integration
@@ -41,7 +41,7 @@ async function getEngine(): Promise<Engine | null> {
   _engineLoadAttempted = true;
 
   try {
-    const { loadEngine } = await import('@docmd/api');
+    const { loadEngine } = await import('@docmd/runtime');
     if (_configuredEngine === 'js') {
       _engine = await loadEngine('js');
     } else if (_configuredEngine === 'python') {

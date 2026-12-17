@@ -78,7 +78,11 @@
 export const SELF_CLOSING_CONTAINER_NAMES: ReadonlySet<string> = new Set([
   'button',
   'tag',
-  'embed'
+  'embed',
+  'blogs',
+  'blog',
+  'articles',
+  'article'
 ]);
 
 /**
@@ -169,10 +173,22 @@ export function classifyLine(line: string): ClassifiedLine {
   }
   let rest = trimmed.slice(colonCount).trim();
 
-  // Strip inline comments (# ...) if preceded by space or tab
-  const commentIdx = rest.search(/(^|\s+)#.*/);
-  if (commentIdx !== -1) {
-    rest = rest.slice(0, commentIdx).trim();
+  // Strip inline comments (# ...) if preceded by start/whitespace, but NEVER strip CSS #hex colors (e.g. ::: color #0369a1 "..." /:::)
+  // Linear scan avoids any regex backtracking on repeated whitespace (CWE-1333)
+  let searchPos = 0;
+  while (searchPos < rest.length) {
+    const hashIdx = rest.indexOf('#', searchPos);
+    if (hashIdx === -1) break;
+    const precededByBoundary = hashIdx === 0 || /\s/.test(rest[hashIdx - 1]);
+    if (precededByBoundary) {
+      const afterHash = rest.slice(hashIdx + 1);
+      const isHexColor = /^[0-9a-fA-F]{3,8}(?:$|[\s"'])/.test(afterHash);
+      if (!isHexColor) {
+        rest = rest.slice(0, hashIdx).trim();
+        break;
+      }
+    }
+    searchPos = hashIdx + 1;
   }
 
   // Strip extra colons left at start of rest (e.g. from 4+ colon closes like ::::/tag)
@@ -197,6 +213,37 @@ export function classifyLine(line: string): ClassifiedLine {
     // e.g. ::: playground src="..." /::: or ::: playground src="..." ::: or ::: button "..." url:... :::
     if (args && (args.endsWith('/:::') || args.endsWith(':::') || /(?:\s|^)\/[a-zA-Z0-9_-]+$/i.test(args))) {
       return { kind: 'other' };
+    }
+
+    // Single-line color/swatch declarations (`::: color #hex "Label"` or `::: color "Label" #hex`)
+    // carry their value inline and do not open a nested block container.
+    // Use O(n) linear scanning instead of an unanchored regex to avoid polynomial ReDoS (CWE-1333).
+    const lowerName = name.toLowerCase();
+    if ((lowerName === 'color' || lowerName === 'swatch') && args) {
+      let hasInlineColor = false;
+      const tokens = args.split(/\s+/);
+      for (const tok of tokens) {
+        if (/^#[0-9a-fA-F]{3,8}$/.test(tok)) {
+          hasInlineColor = true;
+          break;
+        }
+      }
+      if (!hasInlineColor) {
+        const lowerArgs = args.toLowerCase();
+        for (const fn of ['rgb(', 'rgba(', 'hsl(', 'hsla(', 'oklch(', 'oklab(']) {
+          const idx = lowerArgs.indexOf(fn);
+          if (idx !== -1 && (idx === 0 || /\s/.test(lowerArgs[idx - 1]))) {
+            const closeIdx = lowerArgs.indexOf(')', idx + fn.length);
+            if (closeIdx > idx + fn.length) {
+              hasInlineColor = true;
+              break;
+            }
+          }
+        }
+      }
+      if (hasInlineColor) {
+        return { kind: 'other' };
+      }
     }
 
     return { kind: 'open', name };

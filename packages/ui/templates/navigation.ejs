@@ -28,6 +28,15 @@
       });
       }
 
+      function renderNavBadge(item) {
+        const raw = item.tag !== undefined ? item.tag : item.badge;
+        if (!raw) return '';
+        if (typeof renderTagBadge === 'function') {
+          return renderTagBadge(raw, 'nav-badge');
+        }
+        return '';
+      }
+
       function renderNav(items) {
         if (!items || !Array.isArray(items)) return;
 
@@ -67,6 +76,7 @@
           <span class="nav-item-title">
             <%= item.title %>
           </span>
+          <%- renderNavBadge(item) %>
           <% if (isInteractive) { %>
             <span class="collapse-icon-wrapper"><%- renderIcon('chevron-right', { class: 'collapse-icon'
               }) %></span>
@@ -80,6 +90,7 @@
           <span class="nav-item-title">
             <%= item.title %>
             </span>
+          <%- renderNavBadge(item) %>
           <% if (isInteractive) { %>
             <span class="collapse-icon-wrapper"><%- renderIcon('chevron-right', { class: 'collapse-icon'
               }) %></span>

@@ -56,7 +56,26 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
     <% } %>
     <link rel="stylesheet" href="<%= assetBaseUrl %>assets/css/docmd-main.css?v=<%= buildHash %>">
-    <% if (config.theme?.codeHighlight !== false) { const isDarkDefault = appearance === 'dark'; %>
+    <%
+      const _rawHtmlStr = content ? String(content) : '';
+      const _earlyFmLayout = locals.frontmatter && typeof frontmatter.layout === 'string' ? frontmatter.layout.trim().toLowerCase() : '';
+      const _earlyPageLayout = locals.pageLayout || _earlyFmLayout;
+      const _needsContainersCss = /docmd-(?:code-group|diff|filetree|param|accordion|color|tile)/.test(_rawHtmlStr);
+      const _needsBlogCss = _earlyPageLayout === 'article' || _earlyPageLayout === 'blog' || _earlyPageLayout === 'post' || _earlyPageLayout === 'landing' || _earlyPageLayout === 'page' || _earlyPageLayout === 'full' || _rawHtmlStr.includes('docmd-blogs');
+      const _earlyCookie = Boolean(locals.config && config.cookie && config.cookie.enabled !== false);
+      const _earlyFocus = Boolean(locals.config && (config.layout?.focusMode === true || config.focusMode === true || config.layout?.optionsMenu?.components?.focusMode === true || config.optionsMenu?.components?.focusMode === true || (locals.optionsMenu && optionsMenu.components?.focusMode === true)));
+      const _needsExtrasCss = _earlyCookie || _earlyFocus || /lightbox|image-gallery/.test(_rawHtmlStr);
+    %>
+    <% if (_needsContainersCss) { %>
+    <link rel="stylesheet" href="<%= assetBaseUrl %>assets/css/docmd-containers.css?v=<%= buildHash %>">
+    <% } %>
+    <% if (_needsBlogCss) { %>
+    <link rel="stylesheet" href="<%= assetBaseUrl %>assets/css/docmd-blog.css?v=<%= buildHash %>">
+    <% } %>
+    <% if (_needsExtrasCss) { %>
+    <link rel="stylesheet" href="<%= assetBaseUrl %>assets/css/docmd-extras.css?v=<%= buildHash %>">
+    <% } %>
+    <% if (config.theme?.codeHighlight !== false && /<pre[\s>]|class="[^"]*hljs/.test(_rawHtmlStr)) { const isDarkDefault = appearance === 'dark'; %>
     <link rel="stylesheet" href="<%= assetBaseUrl %>assets/css/docmd-highlight-light.css?v=<%= buildHash %>" id="hljs-light" <%= isDarkDefault ? 'disabled' : '' %>>
     <link rel="stylesheet" href="<%= assetBaseUrl %>assets/css/docmd-highlight-dark.css?v=<%= buildHash %>" id="hljs-dark" <%= isDarkDefault ? '' : 'disabled' %>>
     <% } %>
@@ -708,7 +727,7 @@
                   </header>
                 <% } else if (config.autoTitleFromH1 !== false && pageTitle && !_hasContentH1 && !_isLandingLayout) { %>
                   <h1><%= pageTitle %></h1>
-                <% } else if (!_isLandingLayout) { %>
+                <% } else if (_isFocusEnabled && !_isLandingLayout) { %>
                   <h1 class="docmd-focus-title"><%= pageTitle %></h1>
                 <% } %>
 

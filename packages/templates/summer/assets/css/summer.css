@@ -2931,15 +2931,18 @@ html[data-theme="dark"] .summer-content .callout-caution {
   background: transparent;
 }
 
-.summer-banner__text-link {
+.summer-banner__text-link,
+.summer-banner--card a.summer-banner__text-link {
   text-decoration: none;
   color: inherit;
   display: block;
   border: none !important;
 }
 
+.summer-banner--card a.summer-banner__text-link:hover,
 .summer-banner__text-link:hover .summer-banner__text {
   color: var(--summer-accent);
+  text-decoration: none;
 }
 
 .summer-banner--card .summer-banner__content {
@@ -2949,8 +2952,8 @@ html[data-theme="dark"] .summer-content .callout-caution {
 
 .summer-banner--card .summer-banner__text {
   display: -webkit-box;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3918,7 +3921,8 @@ html[data-theme="dark"] .summer-content .callout-caution {
   max-width: 50%;
 }
 
-.summer-content img.align-center {
+.summer-content img.align-center,
+.summer-content img.align-centre {
   display: block;
   margin-left: auto;
   margin-right: auto;
@@ -5972,6 +5976,7 @@ body.summer-template.layout-reference .summer-toc {
 .version-dropdown-toggle .version-label, .project-switcher-toggle .project-label, .language-switcher-toggle .language-label { flex: 1 1 auto; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher-item-label, .project-switcher-item .project-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher-item-end { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.45rem; flex-shrink: 0; margin-inline-start: auto; padding-inline-start: 0.5rem; }
+.project-prefix { font-size: 0.72rem; opacity: 0.55; line-height: 1; white-space: nowrap; }
 .switcher-check-slot { display: inline-flex; align-items: center; justify-content: center; width: 0.95rem; height: 0.95rem; flex-shrink: 0; }
 .switcher-check-slot svg { width: 0.9rem; height: 0.9rem; }
 .docmd-item-tag.is-method, .sidebar-nav .nav-badge.is-method { font-family: var(--summer-font-mono, monospace); font-size: 0.625rem; font-weight: 700; border-radius: 5px; padding: 0.08rem 0.36rem; text-transform: uppercase; }
@@ -6196,3 +6201,54 @@ body.summer-template.layout-article .docmd-article-back-inline.is-mobile-only { 
     .summer-article-share-rail .docmd-article-share-sticky { position: static; }
     .summer-article-share-rail .docmd-share-buttons { flex-direction: row; flex-wrap: wrap; }
 }
+
+/* Inline Icon Container (::: icon name ... :::) */
+.docmd-inline-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: -0.15em;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.docmd-banner--card .docmd-banner__content,
+.summer-banner--card .summer-banner__content {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.docmd-banner--card .docmd-banner__icon,
+.summer-banner--card .summer-banner__icon {
+    margin-top: 0.15em;
+}
+
+.docmd-inline-icon > svg,
+.docmd-inline-icon .docmd-inline-icon-svg {
+    width: 1em;
+    height: 1em;
+    display: block;
+}
+
+a.docmd-inline-icon-link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    color: inherit;
+    transition: opacity 150ms ease;
+}
+
+a.docmd-inline-icon-link:hover {
+    opacity: 0.8;
+    text-decoration: none;
+}
+
+@keyframes docmd-page-enter {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
+}
+.summer-content.docmd-spa-entering { animation: docmd-page-enter 115ms cubic-bezier(0.22, 1, 0.36, 1); }
+@media (prefers-reduced-motion: reduce) { .summer-content.docmd-spa-entering { animation: none; } }
+body[data-transitions="false"] .summer-content.docmd-spa-entering { animation: none; }
+

@@ -74,7 +74,7 @@
     --sidebar-group-bg: transparent;
     --sidebar-group-border: transparent;
     color-scheme: light;
-    --image-shadow: 0 8px 24px -8px rgba(15, 23, 42, 0.1);
+    --image-shadow: 0 4px 16px -6px rgba(15, 23, 42, 0.08), 0 1px 4px -1px rgba(15, 23, 42, 0.04);
     --image-border-radius: 12px;
     --image-border-color: rgba(15, 23, 42, 0.06);
     --glow-color: rgba(2, 132, 199, 0.1);
@@ -1987,9 +1987,10 @@ img.align-left {
     margin-bottom: 1rem
 }
 
-img.align-center {
+img.align-center,
+img.align-centre {
     margin-inline-start: auto;
-    margin-inline-end: auto
+    margin-inline-end: auto;
 }
 
 img.align-right {
@@ -2712,10 +2713,14 @@ ul.contains-task-list>li::marker {
 }
 
 .project-label {
-    max-width: 120px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.docmd-topbar .project-label {
+    max-width: 180px;
 }
 
 .project-chevron {
@@ -2972,6 +2977,16 @@ ul.contains-task-list>li::marker {
     opacity: 0.85;
 }
 
+.docmd-banner--card .docmd-banner__content {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.docmd-banner--card .docmd-banner__icon {
+    margin-top: 0.15em;
+}
+
 .docmd-banner--card .docmd-banner__text {
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -3074,20 +3089,18 @@ body.docmd-v2 {
     overflow-x: clip;
 }
 
-/* Smooth, subtle SPA page mount transition */
+/* Smooth, GPU-composited SPA page mount fade (opacity-only so sticky elements inside .main-content stay intact) */
 @keyframes docmd-page-enter {
     from {
-        opacity: 0.4;
-        transform: translateY(2px);
+        opacity: 0.35;
     }
     to {
         opacity: 1;
-        transform: translateY(0);
     }
 }
 
 .main-content.docmd-spa-entering {
-    animation: docmd-page-enter 130ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: docmd-page-enter 115ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4149,14 +4162,16 @@ body.docmd-v2 .docmd-prose a:not(.docmd-button):not(.button):not(.card):not(.doc
     transition: color 130ms ease, text-decoration-color 130ms ease;
 }
 
-body.docmd-v2 .docmd-prose a:not(.docmd-button):not(.button):not(.card):not(.docmd-tag-link):not(.heading-anchor):not(.step-permalink):not(.changelog-permalink):hover {
+body.docmd-v2 .docmd-prose a:not(.docmd-button):not(.button):not(.card):not(.docmd-tag-link):not(.docmd-inline-icon-link):not(.heading-anchor):not(.step-permalink):not(.changelog-permalink):hover {
     color: var(--link-color-hover);
     text-decoration: underline;
     text-decoration-color: color-mix(in srgb, var(--link-color-hover) 55%, transparent);
 }
 
-/* ── Modern Default Template Images, Figures & Galleries (Shadow-Free Default) */
-body.docmd-v2 .docmd-prose > p > img,
+/* ── Modern Default Template Images, Figures & Galleries (Border-Free, Subtle Light Shadow) */
+body.docmd-v2 .docmd-prose > img,
+body.docmd-v2 .docmd-prose p > img,
+body.docmd-v2 .docmd-prose li > img,
 body.docmd-v2 .docmd-prose figure img,
 body.docmd-v2 .docmd-prose .image-gallery img,
 body.docmd-v2 .docmd-prose img.lightbox,
@@ -4166,21 +4181,22 @@ body.docmd-v2 .docmd-prose img.with-shadow {
     max-width: 100%;
     height: auto;
     border-radius: 12px;
-    border: 1px solid color-mix(in srgb, var(--text-heading) 6%, transparent);
-    background-color: var(--surface-subtle);
-    box-shadow: none;
+    border: none;
+    background-color: transparent;
+    box-shadow: var(--image-shadow);
     margin-block: 1.4rem;
     transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
-:root[data-theme="dark"] body.docmd-v2 .docmd-prose > p > img,
+:root[data-theme="dark"] body.docmd-v2 .docmd-prose > img,
+:root[data-theme="dark"] body.docmd-v2 .docmd-prose p > img,
+:root[data-theme="dark"] body.docmd-v2 .docmd-prose li > img,
 :root[data-theme="dark"] body.docmd-v2 .docmd-prose figure img,
 :root[data-theme="dark"] body.docmd-v2 .docmd-prose .image-gallery img,
 :root[data-theme="dark"] body.docmd-v2 .docmd-prose img.lightbox,
 :root[data-theme="dark"] body.docmd-v2 .docmd-prose img.with-border,
 :root[data-theme="dark"] body.docmd-v2 .docmd-prose img.with-shadow {
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: none;
+    box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.34), 0 1px 4px -1px rgba(0, 0, 0, 0.18);
 }
 
 body.docmd-v2 .docmd-prose figure img,
@@ -4193,23 +4209,28 @@ body.docmd-v2 .docmd-prose img.lightbox {
 }
 
 body.docmd-v2 .docmd-prose img.lightbox:hover {
-    border-color: color-mix(in srgb, var(--accent-color) 32%, transparent);
+    box-shadow: 0 10px 26px -10px rgba(15, 23, 42, 0.13), 0 2px 6px -2px rgba(15, 23, 42, 0.06);
 }
 
 body.docmd-v2 .docmd-prose img.with-border {
-    border: 1px solid color-mix(in srgb, var(--text-heading) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text-heading) 10%, transparent);
 }
 
-body.docmd-v2 .docmd-prose img:not(.with-shadow) {
+:root[data-theme="dark"] body.docmd-v2 .docmd-prose img.with-border {
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+body.docmd-v2 .docmd-prose img.no-shadow {
     box-shadow: none;
 }
 
 body.docmd-v2 .docmd-prose img.with-shadow {
-    box-shadow: 0 18px 40px -18px rgba(15, 23, 42, 0.22);
+    box-shadow: 0 10px 28px -10px rgba(15, 23, 42, 0.12), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
 }
 
-:root[data-theme="dark"] body.docmd-v2 .docmd-prose img.with-shadow {
-    box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.65);
+:root[data-theme="dark"] body.docmd-v2 .docmd-prose img.with-shadow,
+:root[data-theme="dark"] body.docmd-v2 .docmd-prose img.lightbox:hover {
+    box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.45), 0 2px 8px -2px rgba(0, 0, 0, 0.24);
 }
 
 body.docmd-v2 .docmd-prose figure {
@@ -7605,4 +7626,34 @@ body.docmd-v2 .docmd-mobile-menubar {
         height: 15px;
         color: var(--text-muted);
     }
+}
+
+/* Inline Icon Container (::: icon name ... :::) */
+.docmd-inline-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: -0.15em;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.docmd-inline-icon > svg,
+.docmd-inline-icon .docmd-inline-icon-svg {
+    width: 1em;
+    height: 1em;
+    display: block;
+}
+
+a.docmd-inline-icon-link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    color: inherit;
+    transition: opacity 150ms ease, transform 150ms ease;
+}
+
+a.docmd-inline-icon-link:hover {
+    opacity: 0.8;
+    text-decoration: none;
 }

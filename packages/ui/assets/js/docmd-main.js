@@ -823,9 +823,11 @@
       const providerUrls = {
         chatgpt: `https://chatgpt.com/?q=${encoded}`,
         claude: `https://claude.ai/new?q=${encoded}`,
-        perplexity: `https://www.perplexity.ai/search?q=${encoded}`,
         gemini: `https://gemini.google.com/app?q=${encoded}`,
         grok: `https://x.com/i/grok?text=${encoded}`,
+        cursor: `https://cursor.com/link/prompt?text=${encoded}`,
+        copilot: `https://github.com/copilot?prompt=${encoded}`,
+        perplexity: `https://www.perplexity.ai/search?q=${encoded}`,
         mistral: `https://chat.mistral.ai/chat?q=${encoded}`
       };
       const target = providerUrls[provider];
@@ -1398,7 +1400,6 @@
 
     let currentPath = window.location.pathname;
     let navSeq = 0;
-    let activeTransition = null;
     const pageCache = new Map();
     const MAX_PAGE_CACHE = 50;
     let prefetchTimer = null;
@@ -2033,9 +2034,9 @@
               '.page-footer',
               '.footer-complete',
               '.page-footer-actions',
-              '.docmd-language-switcher',
-              '.docmd-version-dropdown',
-              '.docmd-project-switcher',
+              '.docmd-language-switcher .language-switcher-menu',
+              '.docmd-version-dropdown .version-dropdown-menu',
+              '.docmd-project-switcher .project-switcher-menu',
               '.summer-content__title',
               '.summer-content',
               '.summer-toc',
@@ -2115,42 +2116,29 @@
           if (window.docmd && window.docmd.var && typeof window.docmd.var.hydrate === 'function') {
             window.docmd.var.hydrate();
           }
-
-          // Hydrate page plugins (git timestamps, OpenAPI panels, lightbox, etc.) BEFORE
-          // the View Transition snapshots the new frame so Frame 0 is already final
-          // with zero mid-animation repaints.
-          document.dispatchEvent(new CustomEvent('docmd:page-mounted', { detail: { url: finalUrl } }));
         };
 
         const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const transitionsEnabled = document.body.dataset.transitions !== 'false';
-        if (activeTransition && typeof activeTransition.skipTransition === 'function') {
-          try { activeTransition.skipTransition(); } catch { /* ignore */ }
-          activeTransition = null;
-        }
 
-        if (typeof document.startViewTransition === 'function' && !prefersReducedMotion && transitionsEnabled) {
-          document.documentElement.classList.add('docmd-spa-transitioning');
-          const transition = document.startViewTransition(() => {
-            commitDomSwap();
-          });
-          activeTransition = transition;
-          transition.finished.finally(() => {
-            if (activeTransition === transition) activeTransition = null;
-            document.documentElement.classList.remove('docmd-spa-transitioning');
-          });
-          await transition.updateCallbackDone;
-        } else {
-          commitDomSwap();
-          if (transitionsEnabled && !prefersReducedMotion) {
-            const newMainContent = document.querySelector('.main-content, .summer-content');
-            if (newMainContent) {
-              newMainContent.classList.remove('docmd-spa-entering');
-              void newMainContent.offsetWidth;
-              newMainContent.classList.add('docmd-spa-entering');
-            }
+        // Swap page content directly and animate only the content pane with a
+        // GPU-composited opacity fade (avoiding full-root ViewTransition bitmap
+        // captures over sticky backdrop-filter headers and large sidebars, which
+        // stall 40-120ms per click on Retina displays). Full-root ViewTransitions
+        // remain reserved for light/dark theme switching.
+        commitDomSwap();
+        if (transitionsEnabled && !prefersReducedMotion) {
+          const newMainContent = document.querySelector('.main-content, .summer-content');
+          if (newMainContent) {
+            newMainContent.classList.remove('docmd-spa-entering');
+            void newMainContent.offsetWidth;
+            newMainContent.classList.add('docmd-spa-entering');
           }
         }
+
+        // Hydrate page plugins (git timestamps, OpenAPI panels, lightbox, Mermaid, Playground)
+        // immediately after the swapped DOM is live without blocking frame capture.
+        document.dispatchEvent(new CustomEvent('docmd:page-mounted', { detail: { url: finalUrl } }));
 
         const mountedContent = document.querySelector('.main-content, .summer-content');
         if (mountedContent) {
@@ -2954,12 +2942,16 @@ function initSwitcherAutoCompact() {
   }
 
   let _raf = 0;
-  function syncAll() {
+  function syncAll(force = false) {
     if (_raf) return;
     _raf = requestAnimationFrame(() => {
       _raf = 0;
       for (const group of groups) {
-        if (!group.isConnected || group.offsetWidth === 0) continue;
+        if (!group.isConnected) continue;
+        const curWidth = group.clientWidth;
+        if (curWidth === 0) continue;
+        if (!force && group.__docmdLastSwitcherWidth === curWidth) continue;
+        group.__docmdLastSwitcherWidth = curWidth;
         const wrappers = Array.from(group.querySelectorAll(WRAPPER_SEL)).filter((w) => w.offsetParent !== null);
         for (const w of wrappers) {
           setCompact(w, false);
@@ -2972,7 +2964,7 @@ function initSwitcherAutoCompact() {
         const ver = wrappers.find((w) => w.classList.contains('sidebar-version-wrapper'));
         const proj = wrappers.find((w) => w.classList.contains('sidebar-project-switcher-wrapper'));
 
-        // Step 1: Compact language switcher first (globe icon is universally clear)
+        // Step 1: Compact language switcher first (languages icon is universally clear)
         if (lang && wrappers.some(isCramped)) {
           setCompact(lang, true);
         }
@@ -2994,15 +2986,15 @@ function initSwitcherAutoCompact() {
   }
 
   if (typeof window.ResizeObserver === 'function') {
-    initSwitcherAutoCompact._ro = new window.ResizeObserver(syncAll);
+    initSwitcherAutoCompact._ro = new window.ResizeObserver(() => syncAll(false));
     for (const group of groups) {
       initSwitcherAutoCompact._ro.observe(group);
     }
   } else {
-    window.addEventListener('resize', syncAll, { passive: true });
+    window.addEventListener('resize', () => syncAll(false), { passive: true });
   }
   if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(syncAll).catch(() => {});
+    document.fonts.ready.then(() => syncAll(true)).catch(() => {});
   }
-  syncAll();
+  syncAll(true);
 }

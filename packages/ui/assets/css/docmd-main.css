@@ -1122,10 +1122,25 @@ pre {
     font-size: .85em;
 }
 
+.code-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    align-self: stretch;
+    margin: var(--space-2) 0;
+}
+
+.code-wrapper > pre {
+    margin: 0;
+}
+
 .docmd-code-block-wrapper {
     margin: var(--space-6) 0;
     overflow: hidden;
     position: relative;
+    width: 100%;
+    max-width: 100%;
+    align-self: stretch;
 }
 
 .docmd-code-block-wrapper pre {
@@ -5357,6 +5372,25 @@ body.docmd-v2 .docmd-code-block-wrapper {
     margin-block: 1.35rem;
 }
 
+body.docmd-v2 .main-content .code-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 100%;
+    align-self: stretch;
+    margin-block: 1.35rem;
+}
+
+body.docmd-v2 .main-content .code-wrapper > pre {
+    margin-block: 0;
+}
+
+body.docmd-v2 .card .card-content > .code-wrapper,
+body.docmd-v2 .card .card-content > .docmd-code-block-wrapper,
+body.docmd-v2 .callout .callout-content > .code-wrapper,
+body.docmd-v2 .callout .callout-content > .docmd-code-block-wrapper {
+    margin-block: 0.75rem;
+}
+
 body.docmd-v2 .main-content pre {
     padding: 1rem 1.15rem;
     font-size: 0.855rem;
@@ -5396,6 +5430,11 @@ body.docmd-v2 .copy-code-button {
     background-color: color-mix(in srgb, var(--bg-color) 85%, transparent);
     color: var(--text-muted);
     transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+body.docmd-v2 .code-wrapper > .copy-code-button {
+    top: 0.65rem;
+    inset-inline-end: 0.6rem;
 }
 
 body.docmd-v2 .copy-code-button svg {
@@ -5516,13 +5555,33 @@ body.docmd-v2 .callout code:not(.callout pre code) {
 /* ── Modern Soft Surface Cards & Symmetric Grids ─────────────────────────── */
 body.docmd-v2 .docmd-container.grids {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     gap: 1rem;
     margin: 1.5rem 0;
     padding: 0;
     background: transparent;
     border: none;
     overflow: visible;
+}
+
+/* Balanced 2x2 and 2x4 layouts so 4-item or 8-item grids never leave orphan rows */
+body.docmd-v2 .docmd-container.grids:has(> .grid-item:nth-child(4):last-child),
+body.docmd-v2 .docmd-container.grids:has(> .grid-item:nth-child(8):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 1024px) {
+    body.docmd-v2.layout-landing .docmd-container.grids:has(> .grid-item:nth-child(8):last-child) {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 560px) {
+    body.docmd-v2 .docmd-container.grids,
+    body.docmd-v2 .docmd-container.grids:has(> .grid-item:nth-child(4):last-child),
+    body.docmd-v2 .docmd-container.grids:has(> .grid-item:nth-child(8):last-child) {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 body.docmd-v2 .docmd-container.grid-item {
@@ -5583,6 +5642,17 @@ body.docmd-v2 .card .card-content > p {
 
 body.docmd-v2 .card .card-content > p:last-child {
     margin-block-end: 0;
+}
+
+body.docmd-v2 .card .card-content > .code-wrapper,
+body.docmd-v2 .card .card-content > .docmd-code-block-wrapper,
+body.docmd-v2 .card .card-content > .docmd-table-container,
+body.docmd-v2 .card .card-content > .docmd-container,
+body.docmd-v2 .card .card-content > pre,
+body.docmd-v2 .card .card-content > blockquote {
+    width: 100%;
+    max-width: 100%;
+    align-self: stretch;
 }
 
 /* Smart bottom-aligned card CTA buttons so rows of varying text length align symmetrically */
@@ -6908,9 +6978,17 @@ body.docmd-v2 .docmd-search-footer {
     body.docmd-v2 .docmd-options-menu .docmd-search-trigger {
         width: 34px;
         min-width: 34px;
+        height: 34px;
         padding: 0;
         justify-content: center;
         border-radius: 9px;
+        background-color: transparent;
+        box-shadow: none;
+    }
+
+    body.docmd-v2 .docmd-options-menu .docmd-search-trigger:hover {
+        background-color: color-mix(in srgb, var(--text-heading) 5.5%, transparent);
+        color: var(--text-heading);
     }
 
     body.docmd-v2 .docmd-search-trigger .search-label,
@@ -7367,14 +7445,21 @@ body.docmd-v2.has-merged-menubar .docmd-topbar-left.header-left {
     min-width: 0;
 }
 
-/* Shrink search bar into a sleek icon button by default when header menubar is enabled */
+/* Shrink search bar into a sleek icon button matching sibling header icons when menubar is enabled */
 body.docmd-v2.has-merged-menubar .docmd-options-menu .docmd-search-trigger {
     width: 34px;
     min-width: 34px;
     height: 34px;
     padding: 0;
     justify-content: center;
-    border-radius: 999px;
+    border-radius: 9px;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+body.docmd-v2.has-merged-menubar .docmd-options-menu .docmd-search-trigger:hover {
+    background-color: color-mix(in srgb, var(--text-heading) 5.5%, transparent);
+    color: var(--text-heading);
 }
 
 body.docmd-v2.has-merged-menubar .docmd-search-trigger .search-label,

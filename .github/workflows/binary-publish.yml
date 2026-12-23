@@ -1,15 +1,10 @@
 name: Publish Native Binaries to NPM
 
 on:
-  workflow_run:
-    workflows: ["Release docmd to NPM"]
-    types: [completed]
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
-      ref:
-        description: 'Optional git tag, branch, or SHA to build (defaults to main)'
-        required: false
-        type: string
       detach_beta_only:
         description: 'Only unpin the beta dist-tag from native binary packages (skip build & publish)'
         required: false
@@ -24,8 +19,9 @@ permissions:
 # ---------------------------------------------------------------------------
 # Dedicated Native Binary Release Pipeline
 #
-# Runs automatically after `Release docmd to NPM` succeeds on a GitHub Release,
-# or manually via `workflow_dispatch`.
+# Runs automatically in parallel with `Release docmd to NPM` on a GitHub
+# Release (without blocking the fast JS/TS publish), or manually via
+# `workflow_dispatch`.
 #
 # Key guarantees:
 #   1. Zero wasted runners: a fast ubuntu-latest `plan` job queries npmjs first
@@ -46,11 +42,7 @@ jobs:
   # -------------------------------------------------------------------------
   plan:
     name: Plan pending native builds
-    if: >-
-      (github.event_name == 'workflow_dispatch' && !inputs.detach_beta_only) ||
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'release')
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && !inputs.detach_beta_only)
     runs-on: ubuntu-latest
     outputs:
       root_ver: ${{ steps.plan.outputs.root_ver }}
@@ -61,8 +53,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.event.workflow_run.head_sha || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -88,7 +78,7 @@ jobs:
           const allLegs = [
             {
               platform: 'darwin-universal',
-              os: 'macos-15',
+              os: 'macos-26',
               entries: 'aarch64-apple-darwin:darwin-arm64:docmd-engine-darwin-arm64.node x86_64-apple-darwin:darwin-x64:docmd-engine-darwin-x64.node',
               lib: 'libdocmd_engine.dylib',
               pkgs: ['@docmd/engine-rust-darwin-arm64', '@docmd/engine-rust-darwin-x64'],
@@ -160,8 +150,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.event.workflow_run.head_sha || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -338,7 +326,7 @@ jobs:
           const fallbackLegs = [
             {
               platform: 'darwin-universal',
-              os: 'macos-26',
+              os: 'macos-15',
               entries: 'aarch64-apple-darwin:darwin-arm64:docmd-engine-darwin-arm64.node x86_64-apple-darwin:darwin-x64:docmd-engine-darwin-x64.node',
               lib: 'libdocmd_engine.dylib',
               pkgs: ['@docmd/engine-rust-darwin-arm64', '@docmd/engine-rust-darwin-x64'],
@@ -394,7 +382,7 @@ jobs:
   retry-native:
     name: Retry (${{ matrix.platform }} on ${{ matrix.os }})
     needs: [plan, plan-retry]
-    if: needs.plan-retry.outputs.has_pending == 'true'
+    if: always() && needs.plan-retry.result == 'success' && needs.plan-retry.outputs.has_pending == 'true'
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -404,8 +392,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref || github.event.workflow_run.head_sha || github.ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -569,7 +555,17 @@ jobs:
 
           for plat in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
             pkg="@docmd/engine-rust-${plat}"
-            if npm view "${pkg}@${ROOT_VER}" version --prefer-online >/dev/null 2>&1; then
+            found=false
+            for attempt in 1 2 3 4 5 6; do
+              if npm view "${pkg}@${ROOT_VER}" version --prefer-online >/dev/null 2>&1; then
+                found=true
+                break
+              fi
+              if [ "$attempt" -lt 6 ]; then
+                sleep 15
+              fi
+            done
+            if [ "$found" = "true" ]; then
               echo "OK       ${pkg}@${ROOT_VER}"
               echo "| \`${pkg}\` | Published (\`${ROOT_VER}\`) |" >> "$GITHUB_STEP_SUMMARY"
             else
